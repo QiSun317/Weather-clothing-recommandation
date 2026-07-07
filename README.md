@@ -1,79 +1,99 @@
-# 🌤️ 今天穿什么 · 天气穿搭助手
+# 🌤️ What to Wear Today · Weather Outfit Assistant
 
-根据**实时天气**和你的**个人信息**，由 AI（Claude）为你推荐既好看又健康的穿搭；还能随时问一句「今天能穿短袖吗」，AI 会以你的健康为重给出建议。
+Based on **live weather** and **your profile**, an AI (Claude) recommends outfits that look good and keep you healthy. You can also ask "can I wear a T-shirt today?" and the assistant answers with your health as the priority.
 
-## ✨ 功能
+## ✨ Features
 
-1. **实时定位 + 天气** —— 浏览器定位获取经纬度，通过 [Open-Meteo](https://open-meteo.com)（免费、无需 key）拿到当前气温、体感、湿度、风速、降水。定位失败可手动输入城市。
-2. **首次登录填资料** —— 输入性别、年龄，保存在你自己的浏览器（localStorage），下次自动记住，可随时修改。
-3. **AI 穿搭推荐** —— 把天气 + 个人信息交给 Claude，实时返回结构化的穿搭建议：一句话总述 + 若干推荐单品（含插画、名称、理由）+ 健康小贴士。推荐兼顾**审美**与**健康**。
-4. **健康问答** —— 问 AI「这样穿行不行」，它会结合天气和你的年龄，把健康放在第一位来回答。
+1. **Live location + weather** — the browser geolocates you and [Open-Meteo](https://open-meteo.com) (free, no key) returns the current temperature, feels-like, humidity, wind, and precipitation. If location is blocked, you can type a city instead.
+2. **First-run profile** — enter gender and age, stored in your own browser (localStorage) and remembered next time; editable anytime.
+3. **AI outfit recommendations** — weather + profile go to Claude, which returns a structured recommendation: a one-line summary, several items (illustration + name + reason), and health tips. Recommendations balance **looks** and **health**.
+4. **Health-first Q&A** — ask the assistant "is this okay to wear?" and it answers with your health first.
 
-## 🧱 技术栈
+## 🛡️ Production hardening (built in)
 
-- **Next.js 14（App Router）** —— 前后端一体
-- **前端**：React + 原生 CSS，浏览器定位 + Open-Meteo
-- **后端**：Next API Routes 代理调用 **Claude（`@anthropic-ai/sdk`）**，API key 只在服务端，绝不暴露到浏览器
-- **衣物图片**：`public/clothing/*.svg` 一套风格统一的精选插画，AI 只从固定分类里选，图片必定加载
+- **Human verification** — [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) protects the API from bots. The browser solves the widget → the server verifies the token → it sets a short-lived, HMAC-signed cookie that the API routes trust. Out of the box it uses Cloudflare's **test keys** (always passes, non-blocking) so the feature is visible with no setup; flip on real keys + `TURNSTILE_ENFORCE=true` to actually block bots.
+- **Prompt-injection defense** — user chat input is length-capped, sanitized, and history-limited; obvious hijack/jailbreak attempts get a safe canned redirect **without** ever reaching the model (blocks the attempt and saves cost); the system prompts are hardened to ignore instructions embedded in user data. Structured inputs (age, weather) are range-validated.
+- **Compliance disclaimer** — a persistent footer states that the advice is **not medical advice**, that AI content may be inaccurate, and how your data is handled; the onboarding form repeats the acknowledgment.
+- **Graceful fallback** — if there's no Claude key or a call fails, the app uses a rule-based engine, so it never goes down.
 
-## 🚀 运行
+## 🧱 Tech stack
+
+- **Next.js 14 (App Router)** — full-stack
+- **Frontend**: React + plain CSS, browser geolocation + Open-Meteo
+- **Backend**: Next API Routes proxy the call to **Claude (`@anthropic-ai/sdk`)** — the API key lives server-side only and is never exposed to the browser
+- **Clothing images**: a curated set of style-consistent illustrations in `public/clothing/*.svg`; the AI can only pick from a fixed category list, so an image always maps
+
+## 🚀 Run it
 
 ```bash
-# 1. 安装依赖（已完成可跳过）
+# 1. Install dependencies (skip if already done)
 npm install
 
-# 2. 配置 API Key（可选）
+# 2. (Optional) configure keys
 cp .env.example .env.local
-# 打开 .env.local，填入你的 ANTHROPIC_API_KEY
+# open .env.local and fill in what you want (all optional)
 
-# 3. 启动
+# 3. Start
 npm run dev
-# 打开 http://localhost:3000
+# open http://localhost:3000
 ```
 
-### 关于 API Key（重要）
+### Configuration (all optional — see `.env.example`)
 
-- **填了 key**：穿搭推荐和健康问答由 Claude 实时生成（标注「✨ Claude 生成」）。
-- **没填 key**：自动使用内置的**规则推荐**降级方案（标注「📐 规则推荐」），页面照样完整可用、可演示。
+| Variable | Purpose |
+|---|---|
+| `ANTHROPIC_API_KEY` | Enables real Claude recommendations & chat. Without it, the rule-based fallback is used. |
+| `CLOTHING_MODEL` | Override the model (default `claude-opus-4-8`). |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Cloudflare Turnstile public site key. Defaults to a test key; set `off` to hide the widget. |
+| `TURNSTILE_SECRET_KEY` | Turnstile server secret key. Defaults to a test key. |
+| `TURNSTILE_ENFORCE` | Set `true` in production to actually block requests that fail the human check. |
+| `SESSION_SECRET` | Signs the verification cookie. **Required in production** (same value across instances). |
 
-在 [console.anthropic.com](https://console.anthropic.com) 申请 key，填入 `.env.local`：
+### Going to production — the short checklist
 
-```
-ANTHROPIC_API_KEY=sk-ant-xxxxxxxx
-```
+1. Set a real `ANTHROPIC_API_KEY` and a **spend limit** in the Anthropic console.
+2. Create real Turnstile keys, set `TURNSTILE_ENFORCE=true`, and set a strong `SESSION_SECRET`.
+3. Add rate limiting and result caching (not included yet) to control cost and abuse.
+4. Note that **Open-Meteo's free tier is non-commercial** — use their commercial plan or another provider for a real launch.
+5. Add a privacy policy / terms page and confirm age-collection compliance (e.g. minors) for your audience.
 
-## 📁 目录结构
+## 📁 Project structure
 
 ```
 app/
-  layout.tsx           全局布局
-  page.tsx             主页面（编排：定位→天气→推荐→问答）
-  globals.css          样式
+  layout.tsx            global layout
+  page.tsx              main page (flow: verify → locate → weather → recommend → chat)
+  globals.css           styles
   api/
-    recommend/route.ts POST 穿搭推荐（Claude，失败/无 key 时降级）
-    chat/route.ts      POST 健康问答（Claude，失败/无 key 时降级）
+    verify/route.ts     POST — verify the Turnstile token, set the session cookie
+    recommend/route.ts  POST — outfit recommendation (human check + validation, Claude or fallback)
+    chat/route.ts       POST — health Q&A (human check + injection guard, Claude or fallback)
 components/
-  ProfileForm.tsx      首次登录填资料
-  WeatherCard.tsx      天气卡片
-  Recommendation.tsx   推荐区
-  ClothingCard.tsx     单件衣物卡片（图片 + 名称 + 理由）
-  ChatBox.tsx          问答框
+  ProfileForm.tsx       first-run profile form
+  WeatherCard.tsx       weather card
+  Recommendation.tsx    recommendation section
+  ClothingCard.tsx      one clothing item (image + name + reason)
+  ChatBox.tsx           Q&A box
+  TurnstileGate.tsx     human-verification widget
+  Disclaimer.tsx        compliance / disclaimer footer
 lib/
-  clothing.ts          衣物分类枚举 + 图片映射
-  weather.ts           WMO 天气代码、体感描述等
-  clientWeather.ts     浏览器端 Open-Meteo 请求
-  claude.ts            Claude 调用（推荐 + 问答）
-  fallback.ts          无 key 时的规则推荐/问答
-  types.ts             共用类型
-public/clothing/*.svg  16 张衣物插画
-scripts/gen-clothing.mjs 重新生成插画
+  clothing.ts           clothing category enum + image mapping
+  weather.ts            WMO codes, feels-like text, etc.
+  clientWeather.ts      browser-side Open-Meteo requests
+  claude.ts             Claude calls (recommend + chat), hardened prompts
+  fallback.ts           rule-based recommendation / chat (no key)
+  guard.ts              input validation + prompt-injection defense
+  turnstile.ts          Turnstile verification + signed cookie
+  types.ts              shared types
+public/clothing/*.svg   16 clothing illustrations
+scripts/gen-clothing.mjs regenerate the illustrations
 ```
 
-## 🖼️ 换成真实照片？
+## 🖼️ Swap in real photos?
 
-把 `public/clothing/<分类>.svg` 换成同名的 `.svg`/`.png`/`.jpg` 即可（并同步改一下 `lib/clothing.ts` 里的后缀），代码逻辑无需改动。
+Replace `public/clothing/<category>.svg` with a same-named image (`.svg`/`.png`/`.jpg`) — adjust the extension in `lib/clothing.ts` if needed. No logic changes required.
 
-## 🔒 隐私
+## 🔒 Privacy
 
-- 个人信息（性别、年龄）只存在你自己的浏览器 localStorage，不上传服务器保存。
-- 位置只用于向 Open-Meteo 查询天气，不做记录。
+- Your profile (gender, age) is stored only in your browser's localStorage; it is not saved on any server.
+- Your location is used only to query Open-Meteo for the weather; it is not recorded.

@@ -1,34 +1,42 @@
 import { NextResponse } from "next/server";
 import { aiRecommend, hasApiKey } from "@/lib/claude";
 import { ruleRecommend } from "@/lib/fallback";
+import { requireHuman } from "@/lib/turnstile";
+import { validateProfile, validateWeather, sanitizeCity } from "@/lib/guard";
 import type { RecommendRequest } from "@/lib/types";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
+  // 1. Human check (only blocks when TURNSTILE_ENFORCE=true)
+  if (!requireHuman(req)) {
+    return NextResponse.json({ error: "Human verification required.", needVerify: true }, { status: 403 });
+  }
+
+  // 2. Parse + validate input
   let body: RecommendRequest;
   try {
     body = (await req.json()) as RecommendRequest;
   } catch {
-    return NextResponse.json({ error: "请求格式错误" }, { status: 400 });
+    return NextResponse.json({ error: "Malformed request." }, { status: 400 });
   }
 
-  const { profile, weather, city } = body || {};
-  if (!profile || !weather || typeof weather.apparentC !== "number") {
-    return NextResponse.json({ error: "缺少必要的天气或用户信息" }, { status: 400 });
+  const { profile, weather } = body || {};
+  if (!validateProfile(profile) || !validateWeather(weather)) {
+    return NextResponse.json({ error: "Missing or invalid weather / profile data." }, { status: 400 });
   }
+  const city = sanitizeCity(body.city);
 
-  // 有 key 就用 Claude 生成；失败或没 key 就用规则降级。页面永远有结果。
+  // 3. With a key, use Claude; otherwise (or on error) fall back to rules.
   if (hasApiKey()) {
     try {
       const rec = await aiRecommend(profile, weather, city);
-      // 万一模型没给出任何合法单品，兜底用规则
       if (rec.items.length === 0) {
         return NextResponse.json(ruleRecommend(profile, weather, city));
       }
       return NextResponse.json(rec);
     } catch (err) {
-      console.error("[recommend] Claude 调用失败，使用规则降级：", err);
+      console.error("[recommend] Claude call failed, using rule fallback:", err);
       return NextResponse.json(ruleRecommend(profile, weather, city));
     }
   }

@@ -42,5 +42,5 @@ export interface ChatRequest {
 
 export interface ChatResponse {
   reply: string;
-  source: "ai" | "rule";
+  source: "ai" | "rule" | "guard";
 }

@@ -77,6 +77,11 @@ export default function ProfileForm({
           <p style={{ color: "#dc2626", fontSize: 13, margin: "0 0 14px" }}>{err}</p>
         )}
 
+        <p className="disclaimer-note">
+          By continuing you acknowledge these outfit and health tips are for general reference only and
+          are not medical advice. Your info stays in your browser.
+        </p>
+
         <div style={{ display: "flex", gap: 10 }}>
           {onCancel && (
             <button className="btn btn-ghost" style={{ flex: 1 }} onClick={onCancel}>

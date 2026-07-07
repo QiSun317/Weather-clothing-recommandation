@@ -13,6 +13,8 @@ import ProfileForm from "@/components/ProfileForm";
 import WeatherCard from "@/components/WeatherCard";
 import Recommendation from "@/components/Recommendation";
 import ChatBox from "@/components/ChatBox";
+import TurnstileGate from "@/components/TurnstileGate";
+import Disclaimer from "@/components/Disclaimer";
 
 const PROFILE_KEY = "wcr_profile";
 const GENDER_LABEL: Record<Profile["gender"], string> = {
@@ -35,6 +37,10 @@ export default function Home() {
   const [rec, setRec] = useState<Rec | null>(null);
   const [recLoading, setRecLoading] = useState(false);
   const [recError, setRecError] = useState("");
+
+  // Human verification (Turnstile). Stays false until the gate signals ready.
+  const [humanReady, setHumanReady] = useState(false);
+  const handleHumanReady = useCallback(() => setHumanReady(true), []);
 
   // Avoid re-requesting a recommendation for the same weather + profile
   const recKey = useRef("");
@@ -100,7 +106,7 @@ export default function Home() {
     }
   }
 
-  // 3) Weather + profile ready -> request the outfit recommendation
+  // 3) Weather + profile + human check ready -> request the recommendation
   const fetchRec = useCallback(
     async (p: Profile, w: WeatherNow, c: string) => {
       const key = `${p.gender}-${p.age}-${c}-${Math.round(w.apparentC)}-${w.weatherCode}`;
@@ -114,6 +120,13 @@ export default function Home() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ profile: p, weather: w, city: c }),
         });
+        if (r.status === 403) {
+          // Verification expired / required — re-run the human check
+          setHumanReady(false);
+          recKey.current = "";
+          setRecError("Please complete the quick human check to continue.");
+          return;
+        }
         if (!r.ok) throw new Error();
         const data: Rec = await r.json();
         setRec(data);
@@ -128,8 +141,8 @@ export default function Home() {
   );
 
   useEffect(() => {
-    if (profile && weather) fetchRec(profile, weather, city);
-  }, [profile, weather, city, fetchRec]);
+    if (profile && weather && humanReady) fetchRec(profile, weather, city);
+  }, [profile, weather, city, humanReady, fetchRec]);
 
   function saveProfile(p: Profile) {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
@@ -167,6 +180,9 @@ export default function Home() {
       </div>
 
       <div className="stack">
+        {/* Human verification (hidden once ready) */}
+        {!humanReady && <TurnstileGate onReady={handleHumanReady} />}
+
         {/* Weather */}
         {weatherLoading && !weather && (
           <div className="card">
@@ -222,7 +238,7 @@ export default function Home() {
             <button
               className="btn btn-ghost"
               style={{ marginTop: 12 }}
-              onClick={() => weather && profile && fetchRec(profile, weather, city)}
+              onClick={() => weather && profile && humanReady && fetchRec(profile, weather, city)}
             >
               Retry
             </button>
@@ -231,8 +247,10 @@ export default function Home() {
         {ready && rec && !recLoading && <Recommendation rec={rec} />}
 
         {/* Q&A */}
-        {ready && <ChatBox profile={profile!} weather={weather!} city={city} />}
+        {ready && humanReady && <ChatBox profile={profile!} weather={weather!} city={city} />}
       </div>
+
+      <Disclaimer />
 
       {showForm && (
         <ProfileForm
